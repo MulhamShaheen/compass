@@ -13,6 +13,7 @@ export async function proxy(request: NextRequest) {
   if (isLocalMode()) return NextResponse.next();
 
   const { pathname, searchParams } = request.nextUrl;
+  if (pathname === "/api/mcp" || pathname === "/.well-known/oauth-protected-resource/api/mcp") return NextResponse.next();
   // The scheduled job authenticates its bearer token in the route handler.
   if (pathname === "/api/cron/calendar-sync") return NextResponse.next();
 

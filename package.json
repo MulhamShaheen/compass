@@ -17,6 +17,7 @@
     "test:e2e:supabase": "playwright test -c playwright.supabase.config.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "date-fns": "^4.4.0",
