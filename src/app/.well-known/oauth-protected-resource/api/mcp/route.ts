@@ -1,8 +1,8 @@
-import { mcpConfig } from "@/lib/mcp/config";
+import { mcpConfig, unavailable } from "@/lib/mcp/config";
 
 export function GET() {
   const config = mcpConfig();
-  if (!config) return new Response(null, { status: 503 });
+  if (config.problems) return unavailable(config.problems);
   return Response.json({
     resource: config.resource,
     authorization_servers: [config.issuer],

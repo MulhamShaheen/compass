@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 
 async function consentRequest(id: string) {
   const config = mcpConfig();
-  if (!config || !id) notFound();
+  if (config.problems || !id) notFound();
   const client = await createClient();
   const { data, error } = await client.auth.oauth.getAuthorizationDetails(id);
   if (error || !data) notFound();

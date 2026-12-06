@@ -61,3 +61,15 @@ it("returns the character date and handles a missing next step", async () => {
     });
   } finally { vi.restoreAllMocks(); }
 });
+
+it("reports each blocking setting without echoing its value", async () => {
+  vi.stubEnv("COMPASS_MCP_CLIENT_ID", "");
+  vi.stubEnv("COMPASS_MCP_RESOURCE", "invalid-private-value");
+  const response = GET();
+  expect(response.status).toBe(503);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const body = await response.text();
+  expect(body).toContain("COMPASS_MCP_CLIENT_ID");
+  expect(body).toContain("COMPASS_MCP_RESOURCE");
+  expect(body).not.toContain("invalid-private-value");
+});

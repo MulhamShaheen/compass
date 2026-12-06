@@ -3,12 +3,12 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/lib/db/types";
-import { mcpConfig } from "@/lib/mcp/config";
+import { mcpConfig, unavailable } from "@/lib/mcp/config";
 import { dayKey } from "@/lib/time";
 
 export async function POST(request: Request) {
   const config = mcpConfig();
-  if (!config) return new Response(null, { status: 503 });
+  if (config.problems) return unavailable(config.problems);
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(config.resource).origin) return new Response(null, { status: 403 });
 
