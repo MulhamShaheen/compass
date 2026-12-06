@@ -7,17 +7,21 @@ import { mcpConfig, unavailable } from "@/lib/mcp/config";
 import { dayKey } from "@/lib/time";
 
 export async function POST(request: Request) {
+  console.info("Compass MCP: received POST");
   const config = mcpConfig();
   if (config.problems) return unavailable(config.problems);
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(config.resource).origin) return new Response(null, { status: 403 });
 
-  const unauthorized = () => new Response(null, {
-    status: 401,
-    headers: { "WWW-Authenticate": `Bearer resource_metadata="${config.metadata}"`, "Cache-Control": "no-store" },
-  });
+  function unauthorized(reason: string) {
+    console.info("Compass MCP: authentication challenge", reason);
+    return new Response(null, {
+      status: 401,
+      headers: { "WWW-Authenticate": `Bearer resource_metadata="${config.metadata}"`, "Cache-Control": "no-store" },
+    });
+  }
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (!token) return unauthorized();
+  if (!token) return unauthorized("missing bearer token");
 
   const db = createClient<Database>(config.url, config.key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -25,8 +29,11 @@ export async function POST(request: Request) {
   });
   const { data, error } = await db.auth.getClaims(token);
   const claims = data?.claims;
-  if (error || !claims?.sub || claims.iss !== config.issuer || claims.aud !== config.resource ||
-      claims.client_id !== config.clientId || claims.role !== "compass_mcp_reader") return unauthorized();
+  if (error || !claims?.sub) return unauthorized("token verification failed");
+  if (claims.iss !== config.issuer) return unauthorized("issuer mismatch");
+  if (claims.aud !== config.resource) return unauthorized("audience mismatch");
+  if (claims.client_id !== config.clientId) return unauthorized("client ID mismatch");
+  if (claims.role !== "compass_mcp_reader") return unauthorized("reader role mismatch");
 
   const userId = claims.sub;
   const server = new McpServer({ name: "compass", version: "0.1.0" });
@@ -51,6 +58,7 @@ export async function POST(request: Request) {
   await server.connect(transport);
   try {
     const response = await transport.handleRequest(request);
+    console.info("Compass MCP: authenticated response", response.status);
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } finally {
