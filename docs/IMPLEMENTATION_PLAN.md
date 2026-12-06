@@ -45,6 +45,8 @@ Evening checkpoint reflection landed in [PR #5](https://github.com/MulhamShaheen
 - Complete the live iCloud and Google checks in the [calendar setup](../README.md#calendar-setup).
 - Verify Google consent and writes from Events. [Events setup](EVENTS.md#google-calendar-setup)
 
+The first [MCP rollout](MCP_ROLLOUT.md) milestone adds the hosted read endpoint, OAuth consent and a dedicated database reader role. Live assistant authorization is a pending hosted release check.
+
 ## 5. Next feature
 
 **Chapter Review** is the selected proposal. At the end of a chapter, the user picks a quest and sees its first and latest checkpoints within the chapter. They can answer **What changed over this chapter?** and save their reflection in the logbook with the quest and checkpoint titles.
