@@ -7,6 +7,7 @@ import { deleteAccount as deleteAccountData } from "../db/store";
 import { createClient } from "../supabase/server";
 import { supabaseEnv } from "../supabase/env";
 import { emailAuthorizationCode, emailVerificationUrl } from "../supabase/email-link";
+import { mcpConsentPath } from "../mcp/consent-url";
 import { fail, type ActionResult } from "./run";
 
 const emailInput = z.object({
@@ -39,7 +40,7 @@ export async function sendSignInEmail(input: z.input<typeof emailInput>): Promis
   return { ok: true, message: "Check your email for the sign-in link." };
 }
 
-export async function verifySignInLink(input: unknown): Promise<ActionResult> {
+export async function verifySignInLink(input: unknown, authorizationId?: string): Promise<ActionResult> {
   const parsed = z.string().trim().max(4096).safeParse(input);
   const callback = await emailCallback();
   const verify = parsed.success && emailVerificationUrl(parsed.data, supabaseEnv().url, callback);
@@ -58,7 +59,7 @@ export async function verifySignInLink(input: unknown): Promise<ActionResult> {
   if (code) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error && data.session) redirect("/", RedirectType.replace);
+    if (!error && data.session) redirect(mcpConsentPath(authorizationId) ?? "/", RedirectType.replace);
   }
   return fail("This link could not sign you in. Request a fresh email here, then copy and paste its link.");
 }
@@ -67,7 +68,7 @@ const codeInput = emailInput.extend({
   code: z.string().trim().regex(/^\d{6,10}$/, "Enter the numeric code from your email."),
 });
 
-export async function verifySignInCode(input: z.input<typeof codeInput>): Promise<ActionResult> {
+export async function verifySignInCode(input: z.input<typeof codeInput>, authorizationId?: string): Promise<ActionResult> {
   const parsed = codeInput.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check your email and code.");
   const supabase = await createClient();
@@ -76,7 +77,7 @@ export async function verifySignInCode(input: z.input<typeof codeInput>): Promis
   if (error?.status === 429) return fail("Too many attempts. Wait a little while and try again.");
   if (error && error.status !== undefined && error.status >= 500) return fail("Sign-in is temporarily unavailable. Try again in a moment.");
   if (error || !data.session) return fail("That code is incorrect or has expired. Check the latest email or send a new code.");
-  redirect("/", RedirectType.replace);
+  redirect(mcpConsentPath(authorizationId) ?? "/", RedirectType.replace);
 }
 
 export async function signOut(): Promise<void> {

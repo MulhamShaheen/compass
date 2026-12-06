@@ -1,10 +1,12 @@
 import { notFound, redirect } from "next/navigation";
 import { mcpConfig } from "@/lib/mcp/config";
-import { createClient } from "@/lib/supabase/server";
+import { LoginForm } from "@/app/login/LoginForm";
+import { mcpConsentPath } from "@/lib/mcp/consent-url";
+import { createClient, currentUser } from "@/lib/supabase/server";
 
 async function consentRequest(id: string) {
   const config = mcpConfig();
-  if (config.problems || !id) notFound();
+  if (config.problems || !mcpConsentPath(id)) notFound();
   const client = await createClient();
   const { data, error } = await client.auth.oauth.getAuthorizationDetails(id);
   if (error || !data) notFound();
@@ -15,6 +17,16 @@ async function consentRequest(id: string) {
 
 export default async function Consent({ searchParams }: { searchParams: Promise<{ authorization_id?: string }> }) {
   const id = (await searchParams).authorization_id ?? "";
+  if (mcpConfig().problems || !mcpConsentPath(id)) notFound();
+  if (!await currentUser()) {
+    return <main className="prologue"><div className="pro login">
+      <div className="step-body">
+        <h1>Sign in to connect Compass</h1>
+        <p>Paste your sign-in link or enter the email code here to continue to the permission screen.</p>
+      </div>
+      <LoginForm authorizationId={id} />
+    </div></main>;
+  }
   const { details } = await consentRequest(id);
   async function decide(form: FormData) {
     "use server";

@@ -4,14 +4,14 @@ import { useState } from "react";
 import { useAction } from "@/components/Toast";
 import { sendSignInEmail, verifySignInCode, verifySignInLink } from "@/lib/actions/auth";
 
-function VerifyForm({ email, onChangeEmail }: { email: string; onChangeEmail: () => void }) {
+function VerifyForm({ email, onChangeEmail, authorizationId }: { email: string; onChangeEmail: () => void; authorizationId?: string }) {
   const { go, pending, error } = useAction();
   const [codeMode, setCodeMode] = useState(false);
   const [value, setValue] = useState("");
   return (
     <form className="step-body" onSubmit={(event) => {
       event.preventDefault();
-      go(() => codeMode ? verifySignInCode({ email, code: value }) : verifySignInLink(value));
+      go(() => codeMode ? verifySignInCode({ email, code: value }, authorizationId) : verifySignInLink(value, authorizationId));
     }}>
       <p className="lede">Check <strong>{email}</strong>. {codeMode ? "Enter the code from the email." : "Copy the link address in the email and paste it here to stay in Compass."}</p>
       <label htmlFor="sign-in-proof">{codeMode ? "Sign-in code" : "Sign-in link"}</label>
@@ -82,10 +82,10 @@ function EmailForm({ initialEmail, onSent }: { initialEmail: string; onSent: (em
   );
 }
 
-export function LoginForm() {
+export function LoginForm({ authorizationId }: { authorizationId?: string }) {
   const [email, setEmail] = useState("");
   const [awaitingEmail, setAwaitingEmail] = useState(false);
   return awaitingEmail
-    ? <VerifyForm email={email} onChangeEmail={() => setAwaitingEmail(false)} />
+    ? <VerifyForm authorizationId={authorizationId} email={email} onChangeEmail={() => setAwaitingEmail(false)} />
     : <EmailForm initialEmail={email} onSent={(address) => { setEmail(address); setAwaitingEmail(true); }} />;
 }

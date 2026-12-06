@@ -43,7 +43,7 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const signedIn = !!data?.claims?.sub;
-  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p));
+  const isPublic = pathname === "/mcp/consent" || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p));
 
   if ((!signedIn && !isPublic) || (signedIn && pathname === "/login")) {
     const target = request.nextUrl.clone();

@@ -30,3 +30,14 @@ it("returns refreshed persistent cookies when sending a signed-in user away from
     value: "refreshed", path: "/", maxAge: 3600, httpOnly: true,
   });
 });
+
+it("lets a signed-out user reach the MCP consent page with the authorization request", async () => {
+  vi.stubEnv("COMPASS_STORE", "");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "fixture-key");
+  fakeClient.mockReturnValue({ auth: { getClaims: async () => ({ data: null }) } });
+
+  const response = await proxy(new NextRequest("https://compass.example/mcp/consent?authorization_id=request-id"));
+  expect(response.headers.get("location")).toBeNull();
+  expect(response.status).toBe(200);
+});
