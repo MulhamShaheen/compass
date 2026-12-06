@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/lib/db/types";
 import { mcpConfig, unavailable } from "@/lib/mcp/config";
+import { checkpointMinutes } from "@/lib/game/checkpoint-minutes";
 import { dayKey } from "@/lib/time";
 
 export async function POST(request: Request) {
@@ -32,8 +33,9 @@ export async function POST(request: Request) {
   if (error || !claims?.sub) return unauthorized("token verification failed");
   if (claims.iss !== config.issuer) return unauthorized("issuer mismatch");
   if (claims.aud !== config.resource) return unauthorized("audience mismatch");
-  if (claims.client_id !== config.clientId) return unauthorized("client ID mismatch");
-  if (claims.role !== "compass_mcp_reader") return unauthorized("reader role mismatch");
+  const reader = claims.client_id === config.clientId && claims.role === "compass_mcp_reader";
+  const writer = !!config.writerClientId && claims.client_id === config.writerClientId && claims.role === "compass_mcp_writer";
+  if (!reader && !writer) return unauthorized("client or role mismatch");
 
   const userId = claims.sub;
   const server = new McpServer({ name: "compass", version: "0.1.0" });
@@ -54,6 +56,23 @@ export async function POST(request: Request) {
     const today = { date: dayKey(now, profile.data?.timezone ?? "UTC"), mainQuests: quests.data, nextStep: step.data };
     return { structuredContent: today, content: [{ type: "text", text: JSON.stringify(today) }] };
   });
+  if (writer) {
+    server.registerTool("complete_next_step", {
+      description: "Complete the saved step observed in get_today with the minutes the user reports.",
+      inputSchema: z.object({ stepId: z.uuid(), questId: z.uuid(), minutes: checkpointMinutes }).strict(),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    }, async ({ stepId, questId, minutes }) => {
+      const { data: checkpointId, error } = await db.rpc("mcp_complete_next_step", {
+        p_step: stepId, p_quest: questId, p_minutes: minutes,
+      });
+      if (error || !checkpointId) {
+        const text = error ? "Compass could not confirm completion. Retry with the same arguments."
+          : "The saved step changed or the completion differs. Read Today again before recording anything.";
+        return { isError: true, content: [{ type: "text", text }] };
+      }
+      return { structuredContent: { checkpointId }, content: [{ type: "text", text: checkpointId }] };
+    });
+  }
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   try {

@@ -13,8 +13,8 @@ async function consentRequest(id: string) {
     return { message: "Compass couldn’t open this request. Return to ChatGPT and start a fresh connection." } as const;
   }
   if ("redirect_url" in data) redirect(data.redirect_url);
-  if (data.client.id !== config.clientId) {
-    return { message: "The OAuth Client ID in ChatGPT differs from COMPASS_MCP_CLIENT_ID in Compass." } as const;
+  if (data.client.id !== config.clientId && data.client.id !== config.writerClientId) {
+    return { message: "Compass does not recognize this OAuth client." } as const;
   }
   return { oauth: client.auth.oauth, details: data };
 }
@@ -61,6 +61,7 @@ export default async function Consent({ searchParams }: { searchParams: Promise<
   return <main className="prologue"><div className="pro"><div className="step-body">
     <h1>Connect {details.client.name} to Compass?</h1>
     <p>The assistant can read your local date, active main quests and saved next step.</p>
+    {details.client.id === config.writerClientId && <p>You also grant permission to complete your saved next step and log the minutes you report as a checkpoint.</p>}
     <p>Signing in as {details.user.email}. Requested identity scopes: {details.scope}.</p>
     <form action={decide}><button name="decision" value="allow">Allow access</button>
       <button name="decision" value="deny">Decline</button></form>

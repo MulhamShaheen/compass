@@ -3,9 +3,11 @@ import { isLocalMode, supabaseEnv } from "@/lib/supabase/env";
 export function mcpConfig() {
   const resource = process.env.COMPASS_MCP_RESOURCE?.trim();
   const clientId = process.env.COMPASS_MCP_CLIENT_ID?.trim();
+  const writerClientId = process.env.COMPASS_MCP_WRITER_CLIENT_ID?.trim();
   const problems: string[] = [];
   if (isLocalMode()) problems.push("COMPASS_STORE is set to local.");
   if (!clientId) problems.push("COMPASS_MCP_CLIENT_ID is missing.");
+  if (writerClientId && writerClientId === clientId) problems.push("The writer needs a separate OAuth client registration.");
   const endpoint = resource ? URL.parse(resource) : null;
   if (!resource) problems.push("COMPASS_MCP_RESOURCE is missing.");
   else if (endpoint?.protocol !== "https:" || resource !== endpoint.origin + "/api/mcp") {
@@ -16,7 +18,7 @@ export function mcpConfig() {
   if (problems.length || !clientId || !endpoint || !resource) return { problems } as const;
 
   const { url, key } = supabaseEnv();
-  return { resource, clientId, url, key, issuer: url.replace(/\/$/, "") + "/auth/v1",
+  return { resource, clientId, writerClientId, url, key, issuer: url.replace(/\/$/, "") + "/auth/v1",
     metadata: endpoint.origin + "/.well-known/oauth-protected-resource/api/mcp" } as const;
 }
 
