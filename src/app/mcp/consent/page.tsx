@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { mcpConfig } from "@/lib/mcp/config";
 import { LoginForm } from "@/app/login/LoginForm";
 import { mcpConsentPath } from "@/lib/mcp/consent-url";
@@ -6,18 +6,34 @@ import { createClient, currentUser } from "@/lib/supabase/server";
 
 async function consentRequest(id: string) {
   const config = mcpConfig();
-  if (config.problems || !mcpConsentPath(id)) notFound();
+  if (config.problems) return { message: "Compass setup is incomplete. " + config.problems.join(" ") } as const;
   const client = await createClient();
   const { data, error } = await client.auth.oauth.getAuthorizationDetails(id);
-  if (error || !data) notFound();
+  if (error || !data) {
+    return { message: "Compass couldn’t open this request. Return to ChatGPT and start a fresh connection." } as const;
+  }
   if ("redirect_url" in data) redirect(data.redirect_url);
-  if (data.client.id !== config.clientId) notFound();
+  if (data.client.id !== config.clientId) {
+    return { message: "The OAuth Client ID in ChatGPT differs from COMPASS_MCP_CLIENT_ID in Compass." } as const;
+  }
   return { oauth: client.auth.oauth, details: data };
 }
 
-export default async function Consent({ searchParams }: { searchParams: Promise<{ authorization_id?: string }> }) {
-  const id = (await searchParams).authorization_id ?? "";
-  if (mcpConfig().problems || !mcpConsentPath(id)) notFound();
+function ConsentMessage({ message }: { message: string }) {
+  return <main className="prologue"><div className="pro"><div className="step-body">
+    <h1>Connect Compass to ChatGPT</h1>
+    <p>{message}</p>
+  </div></div></main>;
+}
+
+export default async function Consent({ searchParams }: { searchParams: Promise<{ authorization_id?: string | string[] }> }) {
+  const authorizationId = (await searchParams).authorization_id;
+  const id = typeof authorizationId === "string" ? authorizationId : "";
+  if (!mcpConsentPath(id)) {
+    return <ConsentMessage message="Start the connection from the Compass plugin in ChatGPT. Supabase will bring you here with an authorization request." />;
+  }
+  const config = mcpConfig();
+  if (config.problems) return <ConsentMessage message={config.problems.join(" ")} />;
   if (!await currentUser()) {
     return <main className="prologue"><div className="pro login">
       <div className="step-body">
@@ -27,10 +43,14 @@ export default async function Consent({ searchParams }: { searchParams: Promise<
       <LoginForm authorizationId={id} />
     </div></main>;
   }
-  const { details } = await consentRequest(id);
+  const request = await consentRequest(id);
+  if (request.message !== undefined) return <ConsentMessage message={request.message} />;
+  const { details } = request;
   async function decide(form: FormData) {
     "use server";
-    const { oauth } = await consentRequest(id);
+    const request = await consentRequest(id);
+    if (request.message !== undefined) redirect(mcpConsentPath(id) ?? "/mcp/consent");
+    const { oauth } = request;
     const options = { skipBrowserRedirect: true };
     const { data, error } = form.get("decision") === "allow"
       ? await oauth.approveAuthorization(id, options)
