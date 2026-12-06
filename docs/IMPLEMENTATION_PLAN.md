@@ -45,7 +45,7 @@ Evening checkpoint reflection landed in [PR #5](https://github.com/MulhamShaheen
 - Complete the live iCloud and Google checks in the [calendar setup](../README.md#calendar-setup).
 - Verify Google consent and writes from Events. [Events setup](EVENTS.md#google-calendar-setup)
 
-The first [MCP rollout](MCP_ROLLOUT.md) milestone adds the hosted read endpoint, OAuth consent and a dedicated database reader role. Live assistant authorization is a pending hosted release check.
+The first [MCP rollout](MCP_ROLLOUT.md) milestone adds the hosted read endpoint, OAuth consent and a dedicated database reader role. An authenticated ChatGPT read succeeded in production. The [MCP handover](MCP_HANDOVER.md) covers the next write tool and outstanding hosted checks.
 
 ## 5. Next feature
 
