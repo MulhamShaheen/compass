@@ -3,8 +3,9 @@
 import { z } from "zod";
 import { timezone } from "../db/derive";
 import type { CompassEvent, Db } from "../db/schema";
+import { eventTimes } from "../events/time";
 import { ATTRIBUTES } from "../game/types";
-import { dateToLocalInput, localInputToDate } from "../time";
+import { dateToLocalInput } from "../time";
 import { fail, optionalText, run, text, type ActionResult } from "./run";
 
 const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Pick a date and time.");
@@ -13,6 +14,7 @@ const eventInput = z.object({
   note: optionalText(4000),
   startsAt: localDateTime,
   endsAt: localDateTime,
+  useDefaultDuration: z.boolean().optional(),
   questId: z.string().min(1).nullable().optional(),
   checkpointId: z.string().min(1).nullable().optional(),
   attribute: z.enum(ATTRIBUTES),
@@ -23,10 +25,9 @@ const completionInput = eventId.extend({ completed: z.boolean() });
 
 type EventFields = Pick<CompassEvent, "title" | "note" | "startsAt" | "endsAt" | "questId" | "checkpointId" | "attribute">;
 
-function eventFields(data: z.output<typeof eventInput>, db: Db): EventFields | { error: string } {
+function eventFields(data: z.output<typeof eventInput>, db: Db, saved?: CompassEvent): EventFields | { error: string } {
   const tz = timezone(db);
-  const start = localInputToDate(data.startsAt, tz);
-  const end = localInputToDate(data.endsAt, tz);
+  const { start, end } = eventTimes(data.startsAt, data.useDefaultDuration ? null : data.endsAt, tz, saved);
   if (!Number.isFinite(+start) || !Number.isFinite(+end) ||
     dateToLocalInput(start, tz) !== data.startsAt || dateToLocalInput(end, tz) !== data.endsAt) {
     return { error: "Choose a start and end time that exist in your timezone." };
@@ -66,7 +67,7 @@ export async function updateEvent(input: z.input<typeof updateInput>): Promise<A
     const event = db.events.find((item) => item.id === data.id);
     if (!event) return fail("That event could not be found.");
     if (event.revision !== data.revision) return fail("This event changed. Reload to see the latest version.");
-    const fields = eventFields(data, db);
+    const fields = eventFields(data, db, event);
     if ("error" in fields) return fail(fields.error);
     if (event.completedAt && fields.startsAt > event.completedAt) {
       return fail("Reopen this event before moving it to a time after it was completed.");

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { dayKey } from "../../src/lib/time";
 
 test("events work with a quest and calendar-file export without Google", async ({ page }) => {
   await page.goto("/");
@@ -12,13 +13,29 @@ test("events work with a quest and calendar-file export without Google", async (
   await page.getByRole("link", { name: "Add event to this quest" }).click();
   const add = page.getByRole("form", { name: "Add event" });
   await expect(add.getByLabel("Quest (optional)")).toHaveValue(/.+/);
+  const start = add.getByLabel("Starts", { exact: true });
+  const end = add.getByLabel("Ends", { exact: true });
+  const timezone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect((await start.inputValue()).slice(0, 10)).toBe(dayKey(new Date(), timezone));
+  await expect(add.getByText("2h", { exact: true })).toBeVisible();
+  await start.fill("2025-11-25T23:30");
+  await expect(end).toHaveValue("2025-11-26T01:30");
+  await end.fill("2025-11-25T18:30");
+  await expect(end).toHaveAttribute("aria-invalid", "true");
+  await expect(add.getByText("End time must be after the start.")).toBeVisible();
+  await start.fill("2025-11-25T18:00");
+  await expect(end).toHaveValue("2025-11-25T18:30");
+  await add.getByRole("button", { name: "Use 2-hour duration" }).click();
+  await expect(end).toHaveValue("2025-11-25T20:00");
+  await expect(end).toBeFocused();
   const title = "Training walk, then stretch";
   await add.getByLabel("Event title").fill(title);
-  await add.getByLabel("Starts", { exact: true }).fill("2025-11-25T18:00");
-  await add.getByLabel("Ends", { exact: true }).fill("2025-11-25T18:30");
+  await end.fill("2025-11-25T18:30");
   await add.getByRole("button", { name: "Save event" }).click();
   const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
   await expect(card).toContainText("Planned");
+  await expect(add.getByLabel("Event title")).toHaveValue("");
+  await expect(add.getByText("2h", { exact: true })).toBeVisible();
   const url = await card.getByRole("link", { name: "Download .ics", exact: true }).getAttribute("href");
   const ics = await page.request.get(url!);
   expect(ics.ok()).toBe(true);
@@ -31,6 +48,7 @@ test("events work with a quest and calendar-file export without Google", async (
   await page.getByRole("link", { name: title }).click();
   await card.getByRole("button", { name: "Edit event" }).click();
   const edit = card.getByRole("form", { name: "Edit event" });
+  await expect(edit.getByLabel("Ends", { exact: true })).toHaveValue("2025-11-25T18:30");
   await edit.getByLabel("Checkpoint (optional)").selectOption({ index: 1 });
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(card).toContainText("Points recorded in checkpoint");
