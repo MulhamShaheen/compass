@@ -63,7 +63,7 @@ export default async function EventsPage({ searchParams }: {
       <section className="panel" id="add-event" tabIndex={-1} aria-labelledby="add-event-heading">
         <div className="panel-h"><h2 id="add-event-heading">Add event</h2></div>
         <EventForm key={`${initialQuest?.id ?? ""}:${initialCheckpoint?.id ?? ""}`} quests={quests} timezone={tz}
-          initialStart={dateToLocalInput(now, tz)} initialEnd={dateToLocalInput(new Date(now.getTime() + 60 * 60 * 1000), tz)}
+          initialStart={dateToLocalInput(now, tz)}
           initialQuestId={initialQuest?.id} initialCheckpointId={initialCheckpoint?.id} />
       </section>
       <GooglePublishingConnection view={publishing} status={typeof params.google === "string" ? params.google : undefined} />

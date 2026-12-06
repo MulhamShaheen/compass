@@ -10,6 +10,8 @@ Verify create, edit, points on completion, linked-checkpoint scoring, and calend
 
 Open **Events** to schedule an activity. To start with a quest selected, choose **Add event to this quest** from its thread. You can complete an event once it starts. Its points go to the quest's attributes or to the attribute you picked for a standalone event. Reopening or removing the event recalculates those points. If you link a checkpoint, its minutes and points are the record for that activity.
 
+New events start at the current date and time in your profile timezone. **Ends** follows **Starts** with a two-hour default. You can set a different end or choose **Use 2-hour duration** to link the fields again. Editing an existing event starts with its saved schedule. The browser test covers the default, midnight rollover, manual end times, and reusing the default.
+
 Use **Download .ics** for a single event or **Download calendar file** for all events. The files include dates, times, titles, and notes. They import into calendar apps such as Google Calendar, Apple Calendar, and Outlook.
 
 ## Google Calendar setup

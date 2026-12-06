@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { createEvent, deleteEvent, setEventCompleted, updateEvent } from "@/lib/actions/events";
 import type { CompassEvent } from "@/lib/db/schema";
+import { eventTimes } from "@/lib/events/time";
 import { ATTRIBUTES, ATTRIBUTE_NAMES } from "@/lib/game/types";
 import { dateToLocalInput } from "@/lib/time";
 import { useAction } from "@/components/Toast";
@@ -18,16 +19,21 @@ interface EventFormProps {
   event?: CompassEvent;
   quests: EventQuest[];
   timezone: string;
-  initialStart: string;
-  initialEnd: string;
+  initialStart?: string;
   initialQuestId?: string;
   initialCheckpointId?: string;
   onCancel?: () => void;
   onSaved?: () => void;
 }
 
+function durationLabel(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return [hours > 0 && `${hours}h`, remainder > 0 && `${remainder}m`].filter(Boolean).join(" ");
+}
+
 export function EventForm({
-  event, quests, timezone, initialStart, initialEnd, initialQuestId = "", initialCheckpointId = "", onCancel, onSaved,
+  event, quests, timezone, initialStart = "", initialQuestId = "", initialCheckpointId = "", onCancel, onSaved,
 }: EventFormProps) {
   const { go, pending, error } = useAction();
   const defaultQuest = event ? event.questId ?? "" : initialQuestId;
@@ -35,18 +41,33 @@ export function EventForm({
   const [questId, setQuestId] = useState(defaultQuest);
   const [checkpointId, setCheckpointId] = useState(defaultCheckpoint);
   const [openedRevision] = useState(event?.revision ?? 0);
+  const [startOverride, setStartOverride] = useState(() => event ? dateToLocalInput(new Date(event.startsAt), timezone) : null);
+  const [endOverride, setEndOverride] = useState(() => event ? dateToLocalInput(new Date(event.endsAt), timezone) : null);
+  const scheduleHint = useId();
+  const endInput = useRef<HTMLInputElement>(null);
   const quest = quests.find((option) => option.id === questId);
+  const startsAt = startOverride ?? initialStart;
+  const { start, end, suggestedEnd } = eventTimes(startsAt, endOverride, timezone, event);
+  const suggestedEndInput = Number.isFinite(+suggestedEnd) ? dateToLocalInput(suggestedEnd, timezone) : "";
+  const endsAt = endOverride ?? suggestedEndInput;
+  const duration = Math.round((+end - +start) / 60_000);
+  const invalidRange = end <= start;
 
   return (
     <form className="event-form" aria-label={event ? "Edit event" : "Add event"} onSubmit={(e) => {
       e.preventDefault();
+      if (invalidRange) {
+        endInput.current?.focus();
+        return;
+      }
       const form = e.currentTarget;
       const values = new FormData(form);
       const input = {
         title: String(values.get("title")),
         note: String(values.get("note")),
-        startsAt: String(values.get("startsAt")),
-        endsAt: String(values.get("endsAt")),
+        startsAt,
+        endsAt,
+        useDefaultDuration: endOverride === null,
         questId: quest?.id ?? null,
         checkpointId: quest?.checkpoints.some((option) => option.id === checkpointId) ? checkpointId : null,
         attribute: ATTRIBUTES.find((attr) => attr === values.get("attribute")) ?? ATTRIBUTES[0],
@@ -57,16 +78,33 @@ export function EventForm({
           form.reset();
           setQuestId(defaultQuest);
           setCheckpointId(defaultCheckpoint);
+          setStartOverride(null);
+          setEndOverride(null);
         }
       });
     }}>
       <fieldset disabled={pending}>
-        <label>Event title<input name="title" required maxLength={160} defaultValue={event?.title} autoFocus={!!event} /></label>
-        <div className="event-form-row">
-          <label>Starts<input name="startsAt" required type="datetime-local" defaultValue={event ? dateToLocalInput(new Date(event.startsAt), timezone) : initialStart} /></label>
-          <label>Ends<input name="endsAt" required type="datetime-local" defaultValue={event ? dateToLocalInput(new Date(event.endsAt), timezone) : initialEnd} /></label>
+        <label>Event title<input name="title" type="text" required maxLength={160} defaultValue={event?.title} autoFocus={!!event} /></label>
+        <div className="event-schedule">
+          <div className="event-form-row">
+            <label>Starts<input name="startsAt" required type="datetime-local" value={startsAt}
+              onChange={(e) => setStartOverride(e.target.value)} aria-describedby={scheduleHint} /></label>
+            <label>Ends<input ref={endInput} name="endsAt" required type="datetime-local" value={endsAt}
+              onChange={(e) => setEndOverride(e.target.value)} aria-describedby={scheduleHint} aria-invalid={invalidRange || undefined} /></label>
+          </div>
+          <div className="event-schedule-meta">
+            <p className="event-detail" id={scheduleHint}>
+              {invalidRange ? "End time must be after the start." : <>
+                {duration > 0 && <><strong key={endsAt}>{durationLabel(duration)}</strong> · </>}
+                {timezone}{endOverride === null && " · End follows start"}
+              </>}
+            </p>
+            {endOverride !== null && <button className="link" type="button" disabled={!suggestedEndInput}
+              onClick={() => { setEndOverride(null); endInput.current?.focus(); }}>
+              Use 2-hour duration
+            </button>}
+          </div>
         </div>
-        <p className="event-detail">Times in {timezone}.</p>
         <label>Notes (optional)<textarea name="note" rows={2} maxLength={4000} defaultValue={event?.note ?? ""} /></label>
         <div className="event-form-row">
           <label>Quest (optional)
@@ -122,7 +160,7 @@ export function EventCard({ event, quests, timezone, schedule, started, points, 
   const completed = !!event.completedAt;
 
   return (
-    <li className="event-card" id={`event-${event.id}`}>
+    <li className="event-card" id={`event-${event.id}`} data-completed={completed || undefined}>
       <div>
         <p className="event-detail">{schedule}</p>
         <h3 ref={heading} tabIndex={-1}>{event.title}</h3>
@@ -132,7 +170,7 @@ export function EventCard({ event, quests, timezone, schedule, started, points, 
         </p>
       </div>
       {mode === "edit" ? (
-        <EventForm event={event} quests={quests} timezone={timezone} initialStart="" initialEnd="" onCancel={close} onSaved={close} />
+        <EventForm event={event} quests={quests} timezone={timezone} onCancel={close} onSaved={close} />
       ) : (
         <>
           {event.note && <p className="event-note">{event.note}</p>}

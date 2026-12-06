@@ -2,8 +2,10 @@ import { expect, it } from "vitest";
 import { sync } from "node-ical";
 import type { CompassEvent } from "@/lib/db/schema";
 import { eventCalendar } from "@/lib/events/ics";
+import { eventTimes } from "@/lib/events/time";
 import { attributeTotals, eventPoints, totalPoints } from "@/lib/game/points";
 import type { GameQuest } from "@/lib/game/types";
+import { dateToLocalInput } from "@/lib/time";
 
 const event: CompassEvent = {
   id: "62e6e21f-6d81-49c2-95ae-45b271e93032",
@@ -15,6 +17,19 @@ const event: CompassEvent = {
   completedAt: "2026-11-25T13:00:00.000Z",
   attribute: "body", questId: null, checkpointId: null, revision: 0,
 };
+
+it("keeps a two-hour default through a repeated local hour and preserves it when editing", () => {
+  const timezone = "America/New_York";
+  const startsAt = "2026-11-01T00:30";
+  const { start, end } = eventTimes(startsAt, null, timezone);
+  expect(+end - +start).toBe(120 * 60_000);
+  expect(end.toISOString()).toBe("2026-11-01T06:30:00.000Z");
+
+  const endsAt = dateToLocalInput(end, timezone);
+  const saved = { startsAt: start.toISOString(), endsAt: end.toISOString() };
+  expect(endsAt).toBe("2026-11-01T01:30");
+  expect(eventTimes(startsAt, endsAt, timezone, saved).end).toEqual(end);
+});
 
 it("awards points on completion and counts an associated checkpoint once", () => {
   const quest: GameQuest = { id: "quest", type: "main", status: "active", primaryAttr: "body", secondaryAttr: "spirit" };
