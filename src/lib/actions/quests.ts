@@ -1,5 +1,6 @@
 "use server";
 
+import { checkpointMinutes } from "../game/checkpoint-minutes";
 import { z } from "zod";
 import { currentLevel, isUnlocked, timezone } from "../db/derive";
 import { ATTRIBUTES, canActivateQuest, checkpointPoints, splitByAttributes, ATTRIBUTE_NAMES } from "../game";
@@ -67,7 +68,7 @@ const checkpointInput = z.object({
   title: text(160, "Say what happened in a few words."),
   note: optionalText(4000),
   occurredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Pick a date and time."),
-  minutes: z.number().int().min(0).max(1440),
+  minutes: checkpointMinutes,
   isMilestone: z.boolean(),
 });
 

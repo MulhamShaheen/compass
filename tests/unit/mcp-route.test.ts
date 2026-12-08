@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/.well-known/oauth-protected-resource/api/mcp/route";
 import { POST } from "@/app/api/mcp/route";
 
-const auth = vi.hoisted(() => ({ getClaims: vi.fn(), from: vi.fn() }));
+const auth = vi.hoisted(() => ({ getClaims: vi.fn(), from: vi.fn(), rpc: vi.fn() }));
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: () => ({ auth, from: auth.from }),
+  createClient: () => ({ auth, from: auth.from, rpc: auth.rpc }),
 }));
 const resource = "https://compass.example/api/mcp";
 const issuer = "https://db.example/auth/v1";
@@ -72,4 +72,37 @@ it("reports each blocking setting without echoing its value", async () => {
   expect(body).toContain("COMPASS_MCP_CLIENT_ID");
   expect(body).toContain("COMPASS_MCP_RESOURCE");
   expect(body).not.toContain("invalid-private-value");
+});
+
+it("binds the completion role to a separate OAuth client", async () => {
+  vi.stubEnv("COMPASS_MCP_WRITER_CLIENT_ID", "writer");
+  for (const [client_id, role, status] of [
+    ["assistant", "compass_mcp_writer", 401],
+    ["writer", "compass_mcp_reader", 401],
+    ["writer", "compass_mcp_writer", 200],
+  ] as const) {
+    auth.getClaims.mockResolvedValue({ data: { claims: { ...claims, client_id, role } } });
+    expect((await rpc("tools/list")).status).toBe(status);
+  }
+  vi.stubEnv("COMPASS_MCP_WRITER_CLIENT_ID", "assistant");
+  expect((await rpc("tools/list")).status).toBe(503);
+});
+
+it("only lets the writer complete an observed step with valid minutes", async () => {
+  const args = { stepId: crypto.randomUUID(), questId: crypto.randomUUID(), minutes: 30 };
+  const call = (input: typeof args) => rpc("tools/call", { name: "complete_next_step", arguments: input });
+  await call(args);
+  expect(auth.rpc).not.toHaveBeenCalled();
+  vi.stubEnv("COMPASS_MCP_WRITER_CLIENT_ID", "writer");
+  auth.getClaims.mockResolvedValue({ data: { claims: { ...claims, role: "compass_mcp_writer", client_id: "writer" } } });
+  await call({ ...args, minutes: -1 });
+  expect(auth.rpc).not.toHaveBeenCalled();
+  auth.rpc.mockResolvedValueOnce({ data: args.stepId }).mockResolvedValueOnce({ data: null });
+  expect((await (await call(args)).json()).result.structuredContent).toEqual({ checkpointId: args.stepId });
+  expect(auth.rpc).toHaveBeenCalledWith("mcp_complete_next_step", {
+    p_step: args.stepId, p_quest: args.questId, p_minutes: 30,
+  });
+  const result = (await (await call(args)).json()).result;
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain("Read Today again");
 });
